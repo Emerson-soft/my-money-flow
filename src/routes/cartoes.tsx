@@ -112,14 +112,24 @@ function CartoesPage() {
     return map;
   }, [installments, viewMonth]);
 
-  // Parcelas do mês selecionado (respeita filtro de cartão)
-  const monthInst = useMemo(
-    () =>
-      filteredInst
-        .filter((i) => i.month === viewMonth)
-        .sort((a, b) => (a.description || a.category).localeCompare(b.description || b.category)),
-    [filteredInst, viewMonth],
-  );
+  // Parcelas do mês selecionado, da compra mais recente para a mais antiga.
+  // Usa o dia da compra; sem ele, usa a data de cadastro.
+  const monthInst = useMemo(() => {
+    const purchaseById = new Map(purchases.map((p) => [p.id, p] as const));
+    return filteredInst
+      .filter((i) => i.month === viewMonth)
+      .sort((a, b) => {
+        const purchaseA = purchaseById.get(a.purchaseId);
+        const purchaseB = purchaseById.get(b.purchaseId);
+        const dateA = purchaseA?.purchaseDate ?? purchaseA?.createdAt ?? "";
+        const dateB = purchaseB?.purchaseDate ?? purchaseB?.createdAt ?? "";
+        return (
+          dateB.localeCompare(dateA) ||
+          (purchaseB?.createdAt ?? "").localeCompare(purchaseA?.createdAt ?? "") ||
+          (a.description || a.category).localeCompare(b.description || b.category)
+        );
+      });
+  }, [filteredInst, viewMonth, purchases]);
 
   const upcoming = useMemo(
     () =>

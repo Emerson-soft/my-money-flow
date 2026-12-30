@@ -26,6 +26,7 @@ export interface Purchase {
   installments: number; // >=1
   firstMonth: string; // "YYYY-MM"
   purchaseDate?: string; // "YYYY-MM-DD" optional day of purchase
+  createdAt?: string; // ISO timestamp; preenchido automaticamente no cadastro
   inBudget?: boolean; // conta no Orçamento mensal (default: false)
   refunds?: Refund[]; // reembolsos/estornos que abatem da fatura
 }
@@ -108,7 +109,10 @@ export function useCards() {
 
 
   const addPurchase = (p: Omit<Purchase, "id">) =>
-    setPurchases((prev) => [{ ...p, id: crypto.randomUUID() }, ...prev]);
+    setPurchases((prev) => [
+      { ...p, id: crypto.randomUUID(), createdAt: new Date().toISOString() },
+      ...prev,
+    ]);
   const updatePurchase = (id: string, patch: Partial<Omit<Purchase, "id">>) =>
     setPurchases((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const removePurchase = (id: string) =>
