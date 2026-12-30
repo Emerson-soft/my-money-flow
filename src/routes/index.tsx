@@ -16,6 +16,9 @@ import {
   Tags,
   X,
   Check,
+  Target,
+  AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
 
 import {
@@ -59,8 +62,25 @@ import {
 import { useCategories, type CatType } from "@/lib/categories-store";
 import { NavTabs } from "./cartoes";
 import { expandInstallments, useCards } from "@/lib/cards-store";
+import { calculateCardGoal, useCardGoal } from "@/lib/goals-store";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "Finança — Controle pessoal" },
+      {
+        name: "description",
+        content: "Controle entradas, saídas, cartões, orçamento e investimentos em um só lugar.",
+      },
+      { property: "og:title", content: "Finança — Controle pessoal" },
+      {
+        property: "og:description",
+        content: "Controle entradas, saídas, cartões, orçamento e investimentos em um só lugar.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: Home,
 });
 
@@ -285,6 +305,12 @@ function Home() {
           />
         </section>
 
+        <CardGoal
+          income={stats.income}
+          cardTotal={installmentsExpense}
+          periodLabel={monthLabel}
+        />
+
         {/* Charts */}
         <section className="mb-8 grid gap-4 lg:grid-cols-5">
           <div className="rounded-2xl border bg-card p-6 shadow-sm lg:col-span-3">
@@ -468,6 +494,156 @@ function Home() {
   );
 }
 
+
+function CardGoal({
+  income,
+  cardTotal,
+  periodLabel,
+}: {
+  income: number;
+  cardTotal: number;
+  periodLabel: string;
+}) {
+  const { percentage, setPercentage, hydrated } = useCardGoal();
+  const [draft, setDraft] = useState(String(percentage));
+  const goal = calculateCardGoal(income, cardTotal, percentage);
+
+  useEffect(() => {
+    setDraft(String(percentage));
+  }, [percentage]);
+
+  const saveGoal = (event: React.FormEvent) => {
+    event.preventDefault();
+    const parsed = Number(draft.replace(",", "."));
+    if (!Number.isFinite(parsed)) return;
+    const normalized = Math.min(100, Math.max(0, parsed));
+    setPercentage(normalized);
+    setDraft(String(normalized));
+  };
+
+  const usedLabel =
+    goal.usedPercent === null
+      ? "Sem entradas neste período"
+      : `${goal.usedPercent.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% das entradas`;
+  const status = goal.exceeded
+    ? `Meta ultrapassada em ${brl(Math.abs(goal.remaining))}`
+    : goal.remaining > 0
+      ? `Dentro da meta · ainda disponível: ${brl(goal.remaining)}`
+      : "Você está exatamente no limite da meta";
+
+  return (
+    <section
+      aria-labelledby="card-goal-title"
+      className={`mb-8 rounded-2xl border p-6 shadow-sm transition-colors ${
+        goal.exceeded ? "border-destructive bg-destructive/5" : "bg-card"
+      }`}
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+              goal.exceeded ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"
+            }`}
+          >
+            <Target className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 id="card-goal-title" className="font-semibold">
+              Meta de gastos no cartão
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Todos os cartões · <span className="capitalize">{periodLabel}</span>
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={saveGoal} className="flex items-end gap-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="card-goal-percent">Limite das entradas</Label>
+            <div className="relative">
+              <Input
+                id="card-goal-percent"
+                type="number"
+                min={0}
+                max={100}
+                step={0.5}
+                inputMode="decimal"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                disabled={!hydrated}
+                className="w-28 pr-8"
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                %
+              </span>
+            </div>
+          </div>
+          <Button type="submit" variant="outline" disabled={!hydrated}>
+            Salvar meta
+          </Button>
+        </form>
+      </div>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <div>
+          <p className="text-xs text-muted-foreground">Faturas dos cartões</p>
+          <p
+            className={`mt-1 text-lg font-bold tabular-nums ${
+              goal.exceeded ? "text-destructive" : ""
+            }`}
+          >
+            {brl(Math.max(0, cardTotal))}
+          </p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground">Limite da meta ({percentage}%)</p>
+          <p className="mt-1 text-lg font-bold tabular-nums">{brl(goal.limit)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground">Entradas no período</p>
+          <p className="mt-1 text-lg font-bold tabular-nums">{brl(income)}</p>
+        </div>
+      </div>
+
+      <div className="mt-5">
+        <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+          <span className="text-muted-foreground">Uso da meta</span>
+          <span className={`font-medium ${goal.exceeded ? "text-destructive" : ""}`}>
+            {usedLabel}
+          </span>
+        </div>
+        <div
+          className="h-2.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Uso da meta de gastos no cartão"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(goal.progressPercent)}
+        >
+          <div
+            className={`h-full rounded-full transition-all ${
+              goal.exceeded ? "bg-destructive" : "bg-primary"
+            }`}
+            style={{ width: `${goal.progressPercent}%` }}
+          />
+        </div>
+        <div
+          className={`mt-3 flex items-center gap-2 text-sm font-medium ${
+            goal.exceeded ? "text-destructive" : "text-success"
+          }`}
+          aria-live="polite"
+        >
+          {goal.exceeded ? (
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          )}
+          <span>{status}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function StatCard({
   label,
